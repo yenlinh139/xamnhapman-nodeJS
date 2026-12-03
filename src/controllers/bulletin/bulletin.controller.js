@@ -301,6 +301,30 @@ const loadSubscriptions = async (email) => {
   return result.rows;
 };
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// {emailEnabled, notifyEmail}: notifyEmail null nghĩa là dùng luôn email tài khoản.
+// Mặc định emailEnabled = false khi user chưa từng lưu cài đặt (opt-in, tránh gửi nhầm cho
+// người chưa chủ động bật).
+const loadNotificationSettings = async (email) => {
+  const result = await QueryDatabase(
+    `SELECT email_enabled, notify_email FROM public.bulletin_notification_settings WHERE user_email = $1`,
+    [email],
+  );
+  const row = result.rows[0];
+  return {emailEnabled: row ? row.email_enabled : false, notifyEmail: row?.notify_email || null};
+};
+
+const saveNotificationSettings = async (email, {emailEnabled, notifyEmail}) => {
+  await QueryDatabase(
+    `INSERT INTO public.bulletin_notification_settings (user_email, email_enabled, notify_email, updated_at)
+     VALUES ($1, $2, $3, NOW())
+     ON CONFLICT (user_email) DO UPDATE
+       SET email_enabled = EXCLUDED.email_enabled, notify_email = EXCLUDED.notify_email, updated_at = NOW()`,
+    [email, emailEnabled, notifyEmail],
+  );
+};
+
 const groupSubscriptions = (rows) =>
   Object.fromEntries(
     TARGET_TYPES.map((type) => [type, rows.filter((row) => row.target_type === type).map((row) => row.target_code)]),
@@ -333,14 +357,24 @@ const GetBulletinOptions = async (req, reply) => {
 
 const GetBulletinSubscriptions = async (req, reply) => {
   try {
-    return reply.code(200).send(groupSubscriptions(await loadSubscriptions(req.user.email)));
+    const [subscriptions, notification] = await Promise.all([
+      loadSubscriptions(req.user.email),
+      loadNotificationSettings(req.user.email),
+    ]);
+    return reply.code(200).send({
+      ...groupSubscriptions(subscriptions),
+      emailEnabled: notification.emailEnabled,
+      notifyEmail: notification.notifyEmail,
+      accountEmail: req.user.email,
+    });
   } catch (error) {
     logger.error("GetBulletinSubscriptions error:", error);
     return reply.code(500).send({code: 500, message: "Lỗi máy chủ"});
   }
 };
 
-// PUT /bulletin/subscriptions - body {salinity: [mã], iot: [serial], huyen: [mã huyện]}: thay toàn bộ đăng ký
+// PUT /bulletin/subscriptions - body {salinity: [mã], iot: [serial], huyen: [mã huyện],
+// emailEnabled: bool, notifyEmail: chuỗi|null}: thay toàn bộ đăng ký + cài đặt gửi email
 const SaveBulletinSubscriptions = async (req, reply) => {
   try {
     const options = await loadOptions();
@@ -349,6 +383,12 @@ const SaveBulletinSubscriptions = async (req, reply) => {
       const requested = Array.isArray(req.body?.[type]) ? req.body[type].map(String) : [];
       return [...new Set(requested)].filter((code) => validCodes.has(code)).map((code) => ({type, code}));
     });
+
+    const emailEnabled = req.body?.emailEnabled === true;
+    const rawNotifyEmail = String(req.body?.notifyEmail || "").trim();
+    // Email nhận trùng email tài khoản thì không cần lưu riêng (notify_email NULL = dùng email tài khoản)
+    const notifyEmail =
+      rawNotifyEmail && rawNotifyEmail !== req.user.email && EMAIL_REGEX.test(rawNotifyEmail) ? rawNotifyEmail : null;
 
     await QueryDatabase(`DELETE FROM public.bulletin_subscriptions WHERE user_email = $1`, [req.user.email]);
     if (entries.length > 0) {
@@ -360,11 +400,17 @@ const SaveBulletinSubscriptions = async (req, reply) => {
         [req.user.email, req.user.name || null, entries.map((entry) => entry.type), entries.map((entry) => entry.code)],
       );
     }
+    await saveNotificationSettings(req.user.email, {emailEnabled, notifyEmail});
 
     return reply.code(200).send({
       code: 200,
       message: "Đăng ký nhận bản tin thành công",
-      subscriptions: groupSubscriptions(entries.map((entry) => ({target_type: entry.type, target_code: entry.code}))),
+      subscriptions: {
+        ...groupSubscriptions(entries.map((entry) => ({target_type: entry.type, target_code: entry.code}))),
+        emailEnabled,
+        notifyEmail,
+        accountEmail: req.user.email,
+      },
     });
   } catch (error) {
     logger.error("SaveBulletinSubscriptions error:", error);
@@ -423,4 +469,28 @@ const GetBulletins = async (req, reply) => {
   }
 };
 
-module.exports = {GetBulletinOptions, GetBulletinSubscriptions, SaveBulletinSubscriptions, GetBulletins};
+module.exports = {
+  GetBulletinOptions,
+  GetBulletinSubscriptions,
+  SaveBulletinSubscriptions,
+  GetBulletins,
+  // Dùng lại bởi services/bulletinMailService.js (cron gửi mail cảnh báo/dự báo)
+  _internal: {
+    TARGET_TYPES,
+    HYDROLOGY_WINDOW_DAYS,
+    FORECAST_ISSUED_AFTER,
+    classifyRisk,
+    loadBulletinStations,
+    loadObservedSalinityByDay,
+    loadIotDaily,
+    loadReferenceWaterLevels,
+    buildHydrology,
+    hydrologyWindowOf,
+    baseBulletin,
+    observedSeries,
+    loadSubscriptions,
+    toNumber,
+    round,
+    addDays,
+  },
+};

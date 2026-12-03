@@ -17,6 +17,7 @@ const initTableDatabase = require("./connection/initTableDatabase");
 const redisClient = require("./connection/redis.connection");
 const iotSyncCron = require("./jobs/iotSyncCron");
 const forecastSyncCron = require("./jobs/forecastSyncCron");
+const bulletinMailCron = require("./jobs/bulletinMailCron");
 
 // Create Server
 var server;
@@ -117,6 +118,15 @@ app.ready(async () => {
     console.log("✓ Forecast sync cron job started (every 30 minutes)");
   } else {
     console.log("ℹ Forecast sync cron job is disabled (ENABLE_FORECAST_SYNC_CRON=false)");
+  }
+
+  // Start Bulletin Mail Cron Job (warning every 15 min, forecast daily at 7h)
+  const enableBulletinMailCron = String(process.env.ENABLE_BULLETIN_MAIL_CRON || "true").toLowerCase() === "true";
+  if (enableBulletinMailCron) {
+    bulletinMailCron.start();
+    console.log("✓ Bulletin mail cron job started (warning every 15 min, forecast daily at 7h)");
+  } else {
+    console.log("ℹ Bulletin mail cron job is disabled (ENABLE_BULLETIN_MAIL_CRON=false)");
   }
 
   // Start server
