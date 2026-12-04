@@ -42,8 +42,8 @@ const SignUp = async (req, res) => {
     const hashedPassword = await hashPassword(escapedPassword);
 
     const insertUserSql = `
-      INSERT INTO "users" (name, email, password, role, email_verified)
-      VALUES ($1, $2, $3, $4, $5)
+      INSERT INTO "users" (name, email, password, role, email_verified, last_activity_at)
+      VALUES ($1, $2, $3, $4, $5, NOW())
     `;
     await QueryDatabase(insertUserSql, [escapedName, escapedEmail, hashedPassword, 2, false]);
 
@@ -439,10 +439,10 @@ const ResetPassword = async (req, res) => {
     const escapedPassword = escape(String(password));
     const hashedPassword = await hashPassword(escapedPassword);
 
-    await QueryDatabase(`UPDATE "users" SET password = $1, reset_token = NULL, reset_token_expires = NULL WHERE id = $2`, [
-      hashedPassword,
-      user.id,
-    ]);
+    await QueryDatabase(
+      `UPDATE "users" SET password = $1, reset_token = NULL, reset_token_expires = NULL, last_activity_at = NOW() WHERE id = $2`,
+      [hashedPassword, user.id],
+    );
 
     return res.status(200).send({code: 200, message: "Mật khẩu đã được đặt lại thành công"});
   } catch (error) {

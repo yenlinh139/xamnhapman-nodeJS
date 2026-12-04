@@ -33,7 +33,7 @@ const PutUser = async (req, res, next) => {
     if (!password || req.body.password == undefined) {
       const sql = `
         UPDATE users
-        SET name = '${name}', phone = ${phoneSql}
+        SET name = '${name}', phone = ${phoneSql}, last_activity_at = NOW()
         WHERE email = '${email}'
       `;
       await QueryDatabase(sql);
@@ -42,7 +42,7 @@ const PutUser = async (req, res, next) => {
       const hashedPassword = await hashPassword(password);
       const sql = `
         UPDATE users
-        SET password = '${hashedPassword}', name = '${name}', phone = ${phoneSql}
+        SET password = '${hashedPassword}', name = '${name}', phone = ${phoneSql}, last_activity_at = NOW()
         WHERE email = '${email}'
       `;
       await QueryDatabase(sql);
