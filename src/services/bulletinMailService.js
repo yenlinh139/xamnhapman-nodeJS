@@ -65,8 +65,13 @@ const recipientsFor = (rows, station) =>
     .map((row) => row.notify_email || row.user_email)
     .filter(Boolean);
 
+// Giai doan thu nghiem: cho phep gui lai NHIEU LAN/ngay cho cung 1 tram (tat chong trung) bang
+// BULLETIN_MAIL_DEDUP_ENABLED=false trong .env - mac dinh la true (bat chong trung) de an toan,
+// nho BAT LAI (xoa bien hoac dat true) truoc khi dua len production that.
+const DEDUP_ENABLED = String(process.env.BULLETIN_MAIL_DEDUP_ENABLED ?? "true").toLowerCase() !== "false";
+
 const alreadySent = async (bulletinId, emails) => {
-  if (emails.length === 0) return new Set();
+  if (!DEDUP_ENABLED || emails.length === 0) return new Set();
   const result = await QueryDatabase(
     `SELECT user_email FROM public.bulletin_mail_log WHERE bulletin_id = $1 AND user_email = ANY($2)`,
     [bulletinId, emails],
