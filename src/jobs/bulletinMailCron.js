@@ -14,6 +14,7 @@ class BulletinMailCron {
     this.isRunning = false;
     this.warningTask = null;
     this.forecastTask = null;
+    this.pendingWarningTimer = null;
   }
 
   start() {
@@ -42,7 +43,23 @@ class BulletinMailCron {
   stop() {
     this.warningTask?.stop();
     this.forecastTask?.stop();
+    if (this.pendingWarningTimer) {
+      clearTimeout(this.pendingWarningTimer);
+      this.pendingWarningTimer = null;
+    }
     this.logger.info("Bulletin mail cron jobs stopped");
+  }
+
+  // Goi sau khi co du lieu quan trac moi (nhap tay / IoT) de kiem tra canh bao SOM hon lich
+  // 15 phut - debounce vai giay de nhieu lan ghi lien tiep (vd nhap/sua hang loat) chi gay 1 lan
+  // kiem tra duy nhat thay vi chay lai DB cho tung dong.
+  scheduleWarningCheck(delayMs = 5000) {
+    if (this.pendingWarningTimer) clearTimeout(this.pendingWarningTimer);
+    this.pendingWarningTimer = setTimeout(() => {
+      this.pendingWarningTimer = null;
+      this.executeWarningJob();
+    }, delayMs);
+    this.pendingWarningTimer.unref?.();
   }
 
   async executeWarningJob() {

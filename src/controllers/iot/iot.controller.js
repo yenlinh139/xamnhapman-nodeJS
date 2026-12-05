@@ -1,6 +1,7 @@
 const queryDatabase = require("../../utils/queryDatabase");
 const iotSyncService = require("../../services/iotSyncService");
 const {clearSearchCache} = require("../search/getSearch.controller");
+const bulletinMailCron = require("../../jobs/bulletinMailCron");
 
 const VIETNAM_NOW_SQL = "timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP)";
 
@@ -326,6 +327,7 @@ const manualSync = async (request, reply) => {
       const daysBack = startDate ? Math.ceil((new Date() - new Date(startDate)) / (1000 * 60 * 60 * 24)) : 7;
 
       result = await iotSyncService.syncAllStations(daysBack);
+      bulletinMailCron.scheduleWarningCheck();
 
       reply.code(200).send({
         success: true,
@@ -345,6 +347,7 @@ const manualSync = async (request, reply) => {
       const end = endDate || new Date().toISOString().split("T")[0];
 
       result = await iotSyncService.syncStation(serialNumber, start, end);
+      if (result.success) bulletinMailCron.scheduleWarningCheck();
 
       if (result.success) {
         reply.code(200).send({
@@ -666,6 +669,7 @@ const createIoTData = async (request, reply) => {
       ],
     );
 
+    bulletinMailCron.scheduleWarningCheck();
     return reply.code(201).send({
       success: true,
       message: "Tạo dữ liệu IoT thành công",
@@ -731,6 +735,7 @@ const updateIoTData = async (request, reply) => {
       return reply.code(404).send({success: false, message: `Không tìm thấy dữ liệu IoT id ${id}`});
     }
 
+    bulletinMailCron.scheduleWarningCheck();
     return reply.code(200).send({
       success: true,
       message: "Cập nhật dữ liệu IoT thành công",

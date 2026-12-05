@@ -1,5 +1,6 @@
 const QueryDatabase = require("../../utils/queryDatabase");
 const logger = require("../../loggers/loggers.config");
+const bulletinMailCron = require("../../jobs/bulletinMailCron");
 
 // Xóa escape HTML - không cần thiết và gây chậm
 // const escape = require("escape-html");
@@ -83,6 +84,7 @@ const CreateSalinityData = async (req, reply) => {
     `;
 
     const result = await QueryDatabase(insertQuery);
+    bulletinMailCron.scheduleWarningCheck();
     return reply.code(201).send({
       code: 201,
       message: "Tạo dữ liệu độ mặn thành công",
@@ -197,6 +199,7 @@ const UpdateSalinityData = async (req, reply) => {
     `;
 
     const result = await QueryDatabase(updateQuery);
+    bulletinMailCron.scheduleWarningCheck();
     return reply.code(200).send({
       code: 200,
       message: "Cập nhật dữ liệu độ mặn thành công",
