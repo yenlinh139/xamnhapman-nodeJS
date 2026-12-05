@@ -10,6 +10,10 @@ const {loadAllStations} = require("../administrative/administrativeSummary.contr
 // chỉ phần đăng ký nhận bản tin là lưu vào public.bulletin_subscriptions.
 const dataCache = new NodeCache({stdTTL: 600, checkperiod: 120});
 
+// Goi khi co du lieu quan trac moi (salinity/iot) de cac lan tinh canh bao TIEP THEO thay duoc
+// ngay, khong phai doi cache 10 phut het han - xem salinityDetail/salinityData/iot controller.
+const clearBulletinDataCache = () => dataCache.flushAll();
+
 const TARGET_TYPES = ["salinity", "iot", "huyen"];
 const WARNING_START_DAY = "2024-01-01";
 const FORECAST_ISSUED_AFTER = "2026-09-11";
@@ -474,6 +478,7 @@ module.exports = {
   GetBulletinSubscriptions,
   SaveBulletinSubscriptions,
   GetBulletins,
+  clearBulletinDataCache,
   // Dùng lại bởi services/bulletinMailService.js (cron gửi mail cảnh báo/dự báo)
   _internal: {
     TARGET_TYPES,

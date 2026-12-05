@@ -10,6 +10,7 @@ const QueryDatabase = require("../../utils/queryDatabase");
 const logger = require("../../loggers/loggers.config");
 const {clearSalinityPointsCache} = require("./getSalinity.controller");
 const bulletinMailCron = require("../../jobs/bulletinMailCron");
+const {clearBulletinDataCache} = require("../bulletin/bulletin.controller");
 
 const VALID_SALINITY_STATIONS = ["CRT", "CTT", "COT", "CKC", "KXAH", "MNB", "PCL", "KXD2", "RBL"];
 
@@ -251,6 +252,7 @@ const CreateSalinityDetail = async (req, reply) => {
       await recomputeDailyAggregate(KiHieu, isoDate);
     }
     clearSalinityPointsCache();
+    clearBulletinDataCache();
     bulletinMailCron.scheduleWarningCheck();
 
     return reply.code(201).send({code: 201, message: "Thêm bản ghi thành công", data: result.rows[0]});
@@ -313,6 +315,7 @@ const UpdateSalinityDetail = async (req, reply) => {
       if (await hasDoManColumn(updated.KiHieu)) await recomputeDailyAggregate(updated.KiHieu, newIsoDate);
     }
     clearSalinityPointsCache();
+    clearBulletinDataCache();
     bulletinMailCron.scheduleWarningCheck();
 
     return reply.code(200).send({code: 200, message: "Cập nhật thành công", data: updated});
