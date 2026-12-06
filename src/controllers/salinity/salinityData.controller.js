@@ -242,6 +242,8 @@ const DeleteSalinityData = async (req, reply) => {
     `;
 
     const result = await QueryDatabase(deleteQuery);
+    clearBulletinDataCache();
+    bulletinMailCron.scheduleWarningCheck();
     return reply.code(200).send({
       code: 200,
       message: "Xóa dữ liệu độ mặn thành công",
@@ -288,6 +290,8 @@ const DeleteSalinityDataRange = async (req, reply) => {
     `;
 
     await QueryDatabase(deleteQuery);
+    clearBulletinDataCache();
+    bulletinMailCron.scheduleWarningCheck();
     return reply.code(200).send({
       code: 200,
       message: `Xóa thành công ${count} bản ghi dữ liệu độ mặn`,

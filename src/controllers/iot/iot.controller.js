@@ -771,6 +771,8 @@ const deleteIoTData = async (request, reply) => {
       return reply.code(404).send({success: false, message: `Không tìm thấy dữ liệu IoT id ${id}`});
     }
 
+    clearBulletinDataCache();
+    bulletinMailCron.scheduleWarningCheck();
     return reply.code(200).send({
       success: true,
       message: "Xóa dữ liệu IoT thành công",

@@ -342,6 +342,8 @@ const DeleteSalinityDetail = async (req, reply) => {
       await recomputeDailyAggregate(KiHieu, isoDate);
     }
     clearSalinityPointsCache();
+    clearBulletinDataCache();
+    bulletinMailCron.scheduleWarningCheck();
 
     return reply.code(200).send({code: 200, message: "Xóa bản ghi thành công"});
   } catch (error) {
