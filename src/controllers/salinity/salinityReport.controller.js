@@ -29,7 +29,7 @@ const manualResultHasDataCondition = stationCodes.map((code) => `"${code}" IS NO
 
 const buildIotSalinityReportData = async (date, year, month) => {
   const iotStationsQuery = `
-    SELECT DISTINCT s.station_code, s.station_name, s.serial_number
+    SELECT DISTINCT s.station_code, s.station_name, s.serial_number, s.longitude, s.latitude, s.note
     FROM iot_system.iot_stations s
     JOIN iot_system.iot_data d ON d.serial_number = s.serial_number
     WHERE d.salt_value IS NOT NULL
@@ -171,6 +171,9 @@ const buildIotSalinityReportData = async (date, year, month) => {
       stationCode: station.station_code,
       serialNumber: station.serial_number,
       stationName: station.station_name,
+      longitude: station.longitude,
+      latitude: station.latitude,
+      note: station.note,
       dataFrequency: "day",
       currentSalinity: currentStationData?.salinity || null,
       currentDate: currentStationData?.date || null,
@@ -341,10 +344,11 @@ const GetDailySalinityReportData = async (req, reply) => {
 // Danh sách ngày có số liệu quan trắc độ mặn (mới -> cũ) cho dropdown chọn ngày báo cáo
 const GetSalinityReportDates = async (req, reply) => {
   try {
+    // Chỉ liệt kê ngày có ít nhất 1 trạm thực sự có số liệu (không chỉ có dòng "Ngày" trống dữ liệu)
     const result = await QueryDatabase(`
       SELECT DISTINCT TO_CHAR("Ngày", 'YYYY-MM-DD') AS day
       FROM hochiminh."DoMan"
-      WHERE "Ngày" IS NOT NULL
+      WHERE "Ngày" IS NOT NULL AND (${manualResultHasDataCondition})
       ORDER BY day DESC
     `);
     return reply.code(200).send(result.rows.map((row) => row.day));
@@ -354,7 +358,24 @@ const GetSalinityReportDates = async (req, reply) => {
   }
 };
 
+// Danh sách ngày có số liệu quan trắc độ mặn từ trạm IoT (mới -> cũ) cho dropdown chọn ngày báo cáo
+const GetIotReportDates = async (req, reply) => {
+  try {
+    const result = await QueryDatabase(`
+      SELECT DISTINCT TO_CHAR(DATE(date_time), 'YYYY-MM-DD') AS day
+      FROM iot_system.iot_data
+      WHERE salt_value IS NOT NULL
+      ORDER BY day DESC
+    `);
+    return reply.code(200).send(result.rows.map((row) => row.day));
+  } catch (error) {
+    logger.error("GetIotReportDates error:", error);
+    return reply.code(500).send({code: 500, message: "Lỗi máy chủ"});
+  }
+};
+
 module.exports = {
   GetDailySalinityReportData,
   GetSalinityReportDates,
+  GetIotReportDates,
 };
