@@ -9,7 +9,7 @@
 const QueryDatabase = require("../utils/queryDatabase");
 const logger = require("../loggers/loggers.config");
 const {sendEmail, isEmailConfigured} = require("./mailService");
-const {mailSubject, mailHtml} = require("./bulletinMailContent");
+const {mailSubject, mailHtml, mailSubjectCombined, mailHtmlCombined} = require("./bulletinMailContent");
 const {toIsoWithOffset, resolveReferenceNow} = require("../utils/forecastTime");
 const {FORECAST_ALL_VALUE_COLUMNS} = require("../configs/forecastStations");
 const {_internal} = require("../controllers/bulletin/bulletin.controller");
@@ -152,8 +152,30 @@ const checkAndSendWarningMails = async () => {
   return {stations: stationsChecked, mailsSent};
 };
 
+// Dự báo nhiều trạm CÙNG LOẠI cho cùng 1 người: gộp vào 1 mail duy nhất thay vì gửi riêng từng
+// trạm (theo yêu cầu thầy hướng dẫn, gọn hơn cho người nhận). Gửi RIÊNG mail cho điểm đo mặn và
+// trạm IoT (2 mạng lưới quan trắc khác nhau, không trộn chung 1 mail). Chống gửi trùng theo
+// (user_email, run_id, loại trạm) - id "forecast:combined:<iot|salinity>:<run_id>", nên nếu đã
+// gửi cho 1 lượt dự báo thì không gửi lại nữa dù hàm có chạy lại nhiều lần trong ngày.
+const sendCombinedForecastMail = async (email, bulletins, runId) => {
+  const groupKey = bulletins[0].stationType === "iot" ? "iot" : "salinity";
+  const bulletinId = `forecast:combined:${groupKey}:${runId}`;
+  const sentSet = await alreadySent(bulletinId, [email]);
+  if (sentSet.has(email)) return 0;
+
+  try {
+    await sendEmail(email, mailSubjectCombined(bulletins), mailHtmlCombined(bulletins));
+    await markSent("forecast", bulletinId, email);
+    return 1;
+  } catch (error) {
+    logger.error(`bulletinMailService: gửi mail dự báo (gộp) tới ${email} thất bại`, {bulletinId, error: error.message});
+    return 0;
+  }
+};
+
 // Dự báo: lấy lượt dự báo mới nhất (nếu có), gửi mail liệt kê các mốc TRONG TƯƠNG LAI (so với lúc
 // chạy job) cho từng trạm có người đăng ký; bỏ qua trạm mà toàn bộ chuỗi dự báo đã ở quá khứ.
+// Mỗi người nhận chỉ nhận 1 mail duy nhất gộp tất cả các trạm họ đăng ký (xem sendCombinedForecastMail).
 const checkAndSendForecastMails = async () => {
   if (!isEmailConfigured()) return {skipped: "email not configured"};
 
@@ -177,7 +199,7 @@ const checkAndSendForecastMails = async () => {
   ]);
   const issuedAt = toIsoWithOffset(run.issued_at);
 
-  let mailsSent = 0;
+  const bulletinsByEmail = new Map();
   for (const station of allStations) {
     const emails = recipientsFor(recipients, station);
     if (emails.length === 0) continue;
@@ -221,7 +243,19 @@ const checkAndSendForecastMails = async () => {
       risk: classifyRisk(forecastMax, station.type === "iot" ? null : station.code),
     };
 
-    mailsSent += await sendBulletinMail("forecast", bulletin, emails);
+    // 1 user co the duoc khop email vua theo tram vua theo huyen chua tram do -> dedupe de khong
+    // lap lai cung 1 tram 2 lan trong mail gop. Tach rieng nhom theo loai tram (iot/salinity) de
+    // gui 2 mail rieng thay vi tron chung.
+    for (const email of new Set(emails)) {
+      if (!bulletinsByEmail.has(email)) bulletinsByEmail.set(email, {iot: [], salinity: []});
+      bulletinsByEmail.get(email)[station.type === "iot" ? "iot" : "salinity"].push(bulletin);
+    }
+  }
+
+  let mailsSent = 0;
+  for (const [email, groups] of bulletinsByEmail) {
+    if (groups.iot.length > 0) mailsSent += await sendCombinedForecastMail(email, groups.iot, run.run_id);
+    if (groups.salinity.length > 0) mailsSent += await sendCombinedForecastMail(email, groups.salinity, run.run_id);
   }
 
   return {runs: 1, runId: run.run_id, mailsSent};
