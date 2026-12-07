@@ -5,13 +5,16 @@ const bulletinMailService = require("../services/bulletinMailService");
  * Bulletin Mail Cron Job
  * - Cảnh báo: quét mỗi 15 phút (cho phép trễ tới 1 giờ so với thời điểm quan trắc thực tế) -
  *   mốc quan trắc gần hiện tại nhất của từng trạm đạt rủi ro cấp 1 trở lên thì gửi mail.
- * - Dự báo: chạy 1 lần/ngày lúc 7h00 (giờ VN) - có lượt dự báo mới cho trạm nào thì gửi mail
- *   liệt kê các mốc dự báo trong tương lai.
+ * - Dự báo: có lượt dự báo mới cho trạm nào thì gửi mail liệt kê các mốc dự báo trong tương lai.
+ *   DANG TEST: quét mỗi 30 phút (0 7 * * * -> giống lịch sync) để tiện kiểm thử nhiều lần/ngày;
+ *   sau khi test xong phải trả lại lịch "0 7 * * *" (1 lần/ngày lúc 7h VN). Việc quét thường xuyên
+ *   vẫn an toàn vì checkAndSendForecastMails chống gửi trùng theo run_id qua bulletin_mail_log.
  */
 class BulletinMailCron {
   constructor() {
     this.logger = require("../loggers/loggers.config");
-    this.isRunning = false;
+    this.isWarningRunning = false;
+    this.isForecastRunning = false;
     this.warningTask = null;
     this.forecastTask = null;
     this.pendingWarningTimer = null;
@@ -23,14 +26,15 @@ class BulletinMailCron {
         scheduled: true,
         timezone: "Asia/Ho_Chi_Minh",
       });
-      this.forecastTask = cron.schedule("0 7 * * *", () => this.executeForecastJob(), {
+      // TODO: doi lai "0 7 * * *" sau khi test xong
+      this.forecastTask = cron.schedule("*/30 * * * *", () => this.executeForecastJob(), {
         scheduled: true,
         timezone: "Asia/Ho_Chi_Minh",
       });
 
       this.logger.info("Bulletin mail cron jobs started successfully", {
         warningSchedule: "Every 15 minutes",
-        forecastSchedule: "Daily at 07:00",
+        forecastSchedule: "Every 30 minutes (TEST - normally daily at 07:00)",
         timezone: "Asia/Ho_Chi_Minh",
       });
       return true;
@@ -63,43 +67,44 @@ class BulletinMailCron {
   }
 
   async executeWarningJob() {
-    if (this.isRunning) {
-      this.logger.warn("Bulletin mail job already running, skipping warning check");
+    if (this.isWarningRunning) {
+      this.logger.warn("Bulletin warning mail job already running, skipping warning check");
       return;
     }
-    this.isRunning = true;
+    this.isWarningRunning = true;
     try {
       const result = await bulletinMailService.checkAndSendWarningMails();
       this.logger.info("Bulletin warning mail check completed", result);
     } catch (error) {
       this.logger.error("Bulletin warning mail check failed", {error: error.message, stack: error.stack});
     } finally {
-      this.isRunning = false;
+      this.isWarningRunning = false;
     }
   }
 
   async executeForecastJob() {
-    if (this.isRunning) {
-      this.logger.warn("Bulletin mail job already running, skipping forecast check");
+    if (this.isForecastRunning) {
+      this.logger.warn("Bulletin forecast mail job already running, skipping forecast check");
       return;
     }
-    this.isRunning = true;
+    this.isForecastRunning = true;
     try {
       const result = await bulletinMailService.checkAndSendForecastMails();
       this.logger.info("Bulletin forecast mail check completed", result);
     } catch (error) {
       this.logger.error("Bulletin forecast mail check failed", {error: error.message, stack: error.stack});
     } finally {
-      this.isRunning = false;
+      this.isForecastRunning = false;
     }
   }
 
   getStatus() {
     return {
-      isRunning: this.isRunning,
+      isWarningRunning: this.isWarningRunning,
+      isForecastRunning: this.isForecastRunning,
       isScheduled: Boolean(this.warningTask && this.forecastTask),
       warningSchedule: "Every 15 minutes",
-      forecastSchedule: "Daily at 07:00",
+      forecastSchedule: "Every 30 minutes (TEST - normally daily at 07:00)",
       timezone: "Asia/Ho_Chi_Minh",
     };
   }
