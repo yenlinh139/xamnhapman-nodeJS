@@ -27,14 +27,14 @@ class BulletinMailCron {
         timezone: "Asia/Ho_Chi_Minh",
       });
       // TODO: doi lai "0 7 * * *" sau khi test xong
-      this.forecastTask = cron.schedule("*/30 * * * *", () => this.executeForecastJob(), {
+      this.forecastTask = cron.schedule("0 7 * * *", () => this.executeForecastJob(), {
         scheduled: true,
         timezone: "Asia/Ho_Chi_Minh",
       });
 
       this.logger.info("Bulletin mail cron jobs started successfully", {
         warningSchedule: "Every 15 minutes",
-        forecastSchedule: "Every 30 minutes (TEST - normally daily at 07:00)",
+        forecastSchedule: "Daily at 07:00",
         timezone: "Asia/Ho_Chi_Minh",
       });
       return true;
@@ -104,7 +104,7 @@ class BulletinMailCron {
       isForecastRunning: this.isForecastRunning,
       isScheduled: Boolean(this.warningTask && this.forecastTask),
       warningSchedule: "Every 15 minutes",
-      forecastSchedule: "Every 30 minutes (TEST - normally daily at 07:00)",
+      forecastSchedule: "Daily at 07:00",
       timezone: "Asia/Ho_Chi_Minh",
     };
   }
