@@ -187,6 +187,10 @@ const mailHtml = (bulletin) => {
 // nhất -> muộn nhất trong số các trạm (thường trùng nhau vì cùng 1 lượt dự báo).
 const groupLabelOf = (bulletins) => (bulletins[0].stationType === "iot" ? "Trạm IoT" : "Điểm đo mặn");
 
+// Viết thường để chèn giữa câu nhưng giữ nguyên "IoT" (không hạ thành "iot" như .toLowerCase()).
+const groupLabelLowerOf = (bulletins) =>
+  bulletins[0].stationType === "iot" ? "trạm IoT" : "điểm đo mặn";
+
 const mailSubjectCombined = (bulletins) => {
   const starts = bulletins.map((bulletin) => bulletin.forecastWindow.start).sort();
   const ends = bulletins.map((bulletin) => bulletin.forecastWindow.end).sort();
@@ -328,7 +332,7 @@ const mailHtmlCombined = (bulletins) => {
 
     ${hydrologySection}
 
-    <h3 style="margin: 20px 0 4px;">IV. Chi tiết dự báo theo từng ${escapeHtml(groupLabel.toLowerCase())}</h3>
+    <h3 style="margin: 20px 0 4px;">IV. Chi tiết dự báo theo từng ${escapeHtml(groupLabelLowerOf(bulletins))}</h3>
     ${stationDetails}
 
     <p style="color: #9ca3af; font-size: 12px; margin-top: 24px;">
