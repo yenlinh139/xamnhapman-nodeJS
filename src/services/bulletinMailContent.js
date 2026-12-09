@@ -188,8 +188,7 @@ const mailHtml = (bulletin) => {
 const groupLabelOf = (bulletins) => (bulletins[0].stationType === "iot" ? "Trạm IoT" : "Điểm đo mặn");
 
 // Viết thường để chèn giữa câu nhưng giữ nguyên "IoT" (không hạ thành "iot" như .toLowerCase()).
-const groupLabelLowerOf = (bulletins) =>
-  bulletins[0].stationType === "iot" ? "trạm IoT" : "điểm đo mặn";
+const groupLabelLowerOf = (bulletins) => (bulletins[0].stationType === "iot" ? "trạm IoT" : "điểm đo mặn");
 
 const mailSubjectCombined = (bulletins) => {
   const starts = bulletins.map((bulletin) => bulletin.forecastWindow.start).sort();
