@@ -30,7 +30,7 @@ module.exports = {
   async up(QueryDatabase) {
     const refreshPath = path.join(__dirname, "data_030_salinity_refresh.json");
     const detailPath = path.join(__dirname, "data_030_salinity_detail.json");
-    const { doMan, chiSoNuoc } = JSON.parse(fs.readFileSync(refreshPath, "utf-8"));
+    const {doMan, chiSoNuoc} = JSON.parse(fs.readFileSync(refreshPath, "utf-8"));
     const detailRows = JSON.parse(fs.readFileSync(detailPath, "utf-8"));
 
     // 1) Backup du lieu cu truoc khi xoa, phong truong hop can doi chieu lai sau nay.
@@ -42,10 +42,13 @@ module.exports = {
       CREATE TABLE IF NOT EXISTS hochiminh."ChiSoNuoc_backup_20261218" AS
       SELECT * FROM hochiminh."ChiSoNuoc";
     `);
-    await QueryDatabase(`
+    await QueryDatabase(
+      `
       CREATE TABLE IF NOT EXISTS hochiminh."DoManChiTiet_backup_20261218" AS
       SELECT * FROM hochiminh."DoManChiTiet" WHERE "KiHieu" = ANY($1);
-    `, [STATION_CODES]);
+    `,
+      [STATION_CODES],
+    );
 
     // 2) Dam bao cot "RBL" da ton tai trong bang rong (du migration 018 da chay truoc do roi).
     await QueryDatabase(`ALTER TABLE hochiminh."DoMan" ADD COLUMN IF NOT EXISTS "RBL" DOUBLE PRECISION;`);
