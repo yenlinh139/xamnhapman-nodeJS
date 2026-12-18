@@ -1,5 +1,6 @@
 const cron = require("node-cron");
 const bulletinMailService = require("../services/bulletinMailService");
+const iotEscalationMailService = require("../services/iotEscalationMailService");
 
 /**
  * Bulletin Mail Cron Job
@@ -73,8 +74,13 @@ class BulletinMailCron {
     }
     this.isWarningRunning = true;
     try {
+      // Điểm đo mặn (1 mail/ngày khi đạt ngưỡng) và trạm IoT (theo dõi tăng/giảm/khởi phát/hết cấp
+      // rủi ro - xem iotEscalationMailService.js) dùng 2 cơ chế khác nhau nhưng cùng chạy chung
+      // lịch quét 15 phút này.
       const result = await bulletinMailService.checkAndSendWarningMails();
       this.logger.info("Bulletin warning mail check completed", result);
+      const iotResult = await iotEscalationMailService.checkAndSendIotEscalationMails();
+      this.logger.info("IoT escalation mail check completed", iotResult);
     } catch (error) {
       this.logger.error("Bulletin warning mail check failed", {error: error.message, stack: error.stack});
     } finally {

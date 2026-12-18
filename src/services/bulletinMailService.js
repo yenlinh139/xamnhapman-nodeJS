@@ -111,20 +111,26 @@ const sendBulletinMail = async (mailType, bulletin, emails) => {
   return sentCount;
 };
 
-// Cảnh báo: với mỗi trạm (salinity/iot) có người đăng ký, lấy mốc quan trắc gần hiện tại nhất -
-// nếu rủi ro >= cấp 1 thì gửi mail (log theo bulletin.id nên không gửi lại mốc đã gửi)
+// Cảnh báo: với mỗi ĐIỂM ĐO MẶN có người đăng ký, lấy mốc quan trắc gần hiện tại nhất - nếu rủi ro
+// >= cấp 1 thì gửi mail (log theo bulletin.id nên không gửi lại mốc đã gửi). Trạm IoT KHÔNG còn đi
+// qua hàm này nữa - trạm IoT dùng mail cảnh báo riêng theo dõi tăng/giảm/khởi phát/hết cấp rủi ro
+// (xem services/iotEscalationMailService.js), vì 2 mạng lưới quan trắc có tần suất và cách phát
+// hiện cảnh báo khác nhau (điểm đo mặn: theo ngày; trạm IoT: theo giờ + so sánh cấp trước đó).
 const checkAndSendWarningMails = async () => {
   if (!isEmailConfigured()) return {skipped: "email not configured"};
 
   const recipients = await loadRecipientsByTarget();
   if (recipients.length === 0) return {stations: 0, mailsSent: 0};
 
+  // buildContext/buildHydrology vẫn cần TOÀN BỘ trạm (kể cả IoT) vì mục "Hiện trạng thủy văn" của
+  // điểm đo mặn liệt kê mực nước của mọi trạm IoT - chỉ lọc riêng phần VÒNG LẶP gửi mail bên dưới.
   const allStations = await loadBulletinStations();
   const context = await buildContext(allStations);
+  const salinityStations = allStations.filter((station) => station.type === "salinity");
 
   let mailsSent = 0;
   let stationsChecked = 0;
-  for (const station of allStations) {
+  for (const station of salinityStations) {
     const emails = recipientsFor(recipients, station);
     if (emails.length === 0) continue;
 
@@ -261,4 +267,11 @@ const checkAndSendForecastMails = async () => {
   return {runs: 1, runId: run.run_id, mailsSent};
 };
 
-module.exports = {checkAndSendWarningMails, checkAndSendForecastMails};
+module.exports = {
+  checkAndSendWarningMails,
+  checkAndSendForecastMails,
+  // Dùng lại bởi services/iotEscalationMailService.js (mail cảnh báo tăng/giảm cấp trạm IoT)
+  buildContext,
+  loadRecipientsByTarget,
+  recipientsFor,
+};

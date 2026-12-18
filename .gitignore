@@ -6,3 +6,7 @@ uploads
 .env
 
 jiraclone-a750e-firebase-adminsdk-lghhc-03012998cc.json
+
+# Script test local (tạo dữ liệu IoT giả để kiểm tra mail cảnh báo escalation) - không commit
+/scripts/dev-test-iot-escalation.js
+/scripts/.iot-escalation-test-backup.json

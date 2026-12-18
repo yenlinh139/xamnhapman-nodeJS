@@ -342,4 +342,19 @@ const mailHtmlCombined = (bulletins) => {
 </body></html>`;
 };
 
-module.exports = {mailSubject, mailHtml, mailSubjectCombined, mailHtmlCombined};
+module.exports = {
+  mailSubject,
+  mailHtml,
+  mailSubjectCombined,
+  mailHtmlCombined,
+  // Dùng lại bởi services/iotEscalationMailContent.js (mail cảnh báo tăng/giảm cấp trạm IoT)
+  formatNumber,
+  formatDMY,
+  formatVNDate,
+  formatVNHour,
+  hydrologyLines,
+  escapeHtml,
+  statCard,
+  riskColorOf,
+  riskBadge,
+};
