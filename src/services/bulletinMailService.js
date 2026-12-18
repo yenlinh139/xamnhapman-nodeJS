@@ -19,6 +19,7 @@ const {
   loadBulletinStations,
   loadObservedSalinityByDay,
   loadIotDaily,
+  loadIotHourly,
   loadReferenceWaterLevels,
   buildHydrology,
   hydrologyWindowOf,
@@ -36,12 +37,13 @@ const buildContext = async (stations) => {
   const observedColumns = stations
     .filter((station) => station.type === "salinity" && station.hasObservedColumn)
     .map((station) => station.code);
-  const [observedRows, iotDaily, waterLevels] = await Promise.all([
+  const [observedRows, iotDaily, iotHourly, waterLevels] = await Promise.all([
     loadObservedSalinityByDay(observedColumns),
     loadIotDaily(),
+    loadIotHourly(),
     loadReferenceWaterLevels(),
   ]);
-  return {stations, observedRows, iotDaily, waterLevels};
+  return {stations, observedRows, iotDaily, iotHourly, waterLevels};
 };
 
 // Toàn bộ địa chỉ đã đăng ký nhận bản tin của 1 trạm (theo mã trạm/huyện), kèm cài đặt gửi mail

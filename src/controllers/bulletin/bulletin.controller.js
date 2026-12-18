@@ -123,6 +123,40 @@ const loadIotDaily = async () => {
   return bySerial;
 };
 
+// serial -> [{time (moc gio ket thuc, ISO), value}] moi -> cu: dung cho CANH BAO (muc quan trac tai 1
+// thoi diem trong gio, KHONG lay trung binh ngay) - cung quy uoc moc gio 00:01-24:00 voi
+// iotEscalationMailService.js#loadIotLatestHourlyStats, khac voi loadIotDaily (dung rieng cho
+// "Hien trang thuy van" trung binh/max/min theo NGAY, van giu nguyen o day).
+const loadIotHourly = async () => {
+  const cached = dataCache.get("iot_hourly");
+  if (cached) return cached;
+
+  const result = await QueryDatabase(
+    `SELECT serial_number,
+            (CASE
+               WHEN date_time = date_trunc('hour', date_time) THEN date_trunc('hour', date_time)
+               ELSE date_trunc('hour', date_time) + interval '1 hour'
+             END) AS hour_end,
+            ROUND(AVG(salt_value)::numeric, 3) AS salt
+     FROM iot_system.iot_data
+     WHERE date_time > $1::date - ${HYDROLOGY_WINDOW_DAYS}
+       AND salt_value IS NOT NULL
+     GROUP BY 1, 2
+     ORDER BY 2 DESC`,
+    [WARNING_START_DAY],
+  );
+
+  const bySerial = new Map();
+  result.rows.forEach((row) => {
+    const value = toNumber(row.salt);
+    if (value === null) return;
+    if (!bySerial.has(row.serial_number)) bySerial.set(row.serial_number, []);
+    bySerial.get(row.serial_number).push({time: toIsoWithOffset(row.hour_end), value});
+  });
+  dataCache.set("iot_hourly", bySerial);
+  return bySerial;
+};
+
 const loadReferenceWaterLevels = async () => {
   const cached = dataCache.get("thuyvan");
   if (cached) return cached;
@@ -205,14 +239,15 @@ const baseBulletin = (type, station, day) => ({
   tenHuyen: station.tenHuyen,
 });
 
-// Độ mặn quan trắc theo ngày của 1 trạm: [{day, value}] mới -> cũ
+// Độ mặn quan trắc của 1 trạm: [{day, time?, value}] mới -> cũ. Trạm IoT trả 1 mốc GIỜ (time, dùng
+// cho CẢNH BÁO - không lấy trung bình ngày); điểm đo mặn chỉ có 1 số liệu/ngày (bảng DoMan) nên
+// không có "time" riêng, vẫn dùng ngày.
 const observedSeries = (station, context) => {
   if (station.type === "iot") {
-    const byDay = context.iotDaily.get(station.code) || new Map();
-    return [...byDay.entries()]
-      .map(([day, item]) => ({day, value: item.salt === null ? null : round(item.salt)}))
-      .filter((item) => item.value !== null)
-      .sort((left, right) => (left.day < right.day ? 1 : -1));
+    const hourly = context.iotHourly.get(station.code) || [];
+    return hourly
+      .map((item) => ({day: String(item.time).slice(0, 10), time: item.time, value: item.value}))
+      .sort((left, right) => (left.time < right.time ? 1 : -1));
   }
   if (!station.hasObservedColumn) return [];
   return context.observedRows
@@ -220,16 +255,17 @@ const observedSeries = (station, context) => {
     .filter((item) => item.value !== null);
 };
 
-// Cảnh báo: mỗi lần quan trắc có độ mặn từ cấp rủi ro 1 trở lên, tính từ 2024
+// Cảnh báo: mỗi lần quan trắc có độ mặn từ cấp rủi ro 1 trở lên, tính từ 2024 - trạm IoT xét TỪNG
+// MỐC GIỜ (item.time), không gộp trung bình cả ngày thành 1 bản tin.
 const buildWarningBulletins = (stations, context) =>
   stations.flatMap((station) =>
     observedSeries(station, context)
       .filter((item) => item.day >= WARNING_START_DAY && item.value >= 1)
       .map((item) => ({
-        ...baseBulletin("warning", station, item.day),
-        issuedAt: item.day,
-        issuedResolution: "day",
-        observed: {value: item.value, time: item.day},
+        ...baseBulletin("warning", station, item.time || item.day),
+        issuedAt: item.time || item.day,
+        issuedResolution: item.time ? "time" : "day",
+        observed: {value: item.value, time: item.time || item.day},
         hydrology: buildHydrology(station, item.day, context),
         hydrologyWindow: hydrologyWindowOf(item.day),
         risk: classifyRisk(item.value, station.code),
@@ -450,12 +486,13 @@ const GetBulletins = async (req, reply) => {
     const observedColumns = allStations
       .filter((station) => station.type === "salinity" && station.hasObservedColumn)
       .map((station) => station.code);
-    const [observedRows, iotDaily, waterLevels] = await Promise.all([
+    const [observedRows, iotDaily, iotHourly, waterLevels] = await Promise.all([
       loadObservedSalinityByDay(observedColumns),
       loadIotDaily(),
+      loadIotHourly(),
       loadReferenceWaterLevels(),
     ]);
-    const context = {stations: allStations, observedRows, iotDaily, waterLevels};
+    const context = {stations: allStations, observedRows, iotDaily, iotHourly, waterLevels};
 
     const bulletins =
       type === "warning" ? buildWarningBulletins(stations, context) : await buildForecastBulletins(stations, context);
@@ -488,6 +525,7 @@ module.exports = {
     loadBulletinStations,
     loadObservedSalinityByDay,
     loadIotDaily,
+    loadIotHourly,
     loadReferenceWaterLevels,
     buildHydrology,
     hydrologyWindowOf,
